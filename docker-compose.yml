@@ -1,0 +1,29 @@
+services:
+  chrono-bday:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${IMAGE_NAME:-anime-birthday-timeline:latest}
+    container_name: ${CONTAINER_NAME:-anime-birthday-timeline}
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND_HOST:-0.0.0.0}:${APP_PORT:-3000}:${PORT:-3000}"
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "${PORT:-3000}"
+      APP_BASE_PATH: "${APP_BASE_PATH:-/}"
+      ALLOWED_IMAGE_HOSTS: "${ALLOWED_IMAGE_HOSTS:-}"
+      MAX_IMAGE_BYTES: "${MAX_IMAGE_BYTES:-15728640}"
+      PROXY_TIMEOUT_MS: "${PROXY_TIMEOUT_MS:-15000}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${PORT:-3000}/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

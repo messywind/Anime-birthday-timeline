@@ -19,3 +19,77 @@
 npm install
 npm run dev
 ```
+
+## Docker 部署上线
+
+项目已内置多阶段构建 [Dockerfile](./Dockerfile)、[docker-compose.yml](./docker-compose.yml)、环境变量模板 [.env.example](./.env.example) 及生产静态与图片代理服务 [server.mjs](./server.mjs)（保留 `/api/img-proxy` 无跨域图片导出能力，支持子路径路由挂载，并内置 SSRF 防护与 `/healthz` 健康检查）。
+
+### 方式一：Docker Compose（推荐）
+
+```bash
+# 1. 复制环境变量模板并按需修改端口、监听地址或子路径路由
+cp .env.example .env
+vim .env
+
+# 2. 构建并后台启动
+docker compose up -d --build
+```
+
+> 修改 `.env` 中的 `APP_PORT`、`APP_BIND_HOST`、`APP_BASE_PATH` 后，直接执行 `docker compose up -d` 即可生效，无需重新构建镜像。
+
+### 方式二：原生 Docker 命令
+
+```bash
+docker build -t anime-birthday-timeline:latest .
+docker run -d \
+  --name anime-birthday-timeline \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  -e APP_BASE_PATH=/ \
+  anime-birthday-timeline:latest
+```
+
+### 常用环境变量（详见 `.env.example`）
+
+| 变量名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `APP_BIND_HOST` | `0.0.0.0` | 宿主机监听地址（前面挂本机 Nginx 时建议改为 `127.0.0.1`） |
+| `APP_PORT` | `3000` | `docker-compose.yml` 映射到宿主机的端口 |
+| `PORT` | `3000` | 容器内服务监听端口 |
+| `APP_BASE_PATH` | `/` | 访问路由前缀（如 `/anime-bday`，自动重定向并挂载对应子路径下的 `/api/img-proxy`） |
+| `ALLOWED_IMAGE_HOSTS` | *(空，允许所有公网图片)* | 可选，逗号分隔的允许代理图片域名白名单（如 `s4.anilist.co,cdn.myanimelist.net`） |
+| `MAX_IMAGE_BYTES` | `15728640` (15MB) | `/api/img-proxy` 单张图片最大字节数限制 |
+| `PROXY_TIMEOUT_MS` | `15000` | 图片代理上游请求超时时间（毫秒） |
+
+### 反向代理示例（Nginx）
+
+**根路径部署**（`.env` 中 `APP_BASE_PATH=/`）：
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+**子路径部署**（`.env` 中 `APP_BASE_PATH=/anime-bday`）：
+
+```nginx
+location /anime-bday {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```

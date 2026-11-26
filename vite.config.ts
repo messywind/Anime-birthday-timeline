@@ -71,6 +71,7 @@ function imageProxyPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), imageProxyPlugin()],
   server: {
     port: 5173,

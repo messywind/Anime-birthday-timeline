@@ -63,11 +63,10 @@ async function loadImageForCanvas(
     return await loadImgElement(url);
   }
 
-  // Stage 1: Vite built-in proxy (works reliably on localhost for AniList, Jikan, any URL)
-  const proxied = await fetchBlobToImage(
-    `/api/img-proxy?url=${encodeURIComponent(url)}`,
-    revokeQueue
-  );
+  // Stage 1: Built-in proxy (works on root `/` and any configured subpath like `/anime-bday/`)
+  const proxyUrl = new URL('./api/img-proxy', window.location.href);
+  proxyUrl.searchParams.set('url', url);
+  const proxied = await fetchBlobToImage(proxyUrl.toString(), revokeQueue);
   if (proxied) return proxied;
 
   // Stage 2: Direct CORS fetch (fresh, ignoring non-CORS SVG image cache)
