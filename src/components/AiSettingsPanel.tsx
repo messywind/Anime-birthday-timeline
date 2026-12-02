@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Download,
@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { THEME_MAP } from '../data/animeBirthdays';
-import { DEFAULT_AI_CONFIGS } from '../services/aiSearchService';
+import { DEFAULT_AI_CONFIGS, testDeepSeekConnection } from '../services/aiSearchService';
 import type { AiProviderConfig, AiProviderType, ThemeId } from '../types/timeline';
 
 interface AiSettingsPanelProps {
@@ -47,6 +47,46 @@ export const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({
 }) => {
   const [showKey, setShowKey] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
+  const connectionRequest = useRef<AbortController | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [connectionMessage, setConnectionMessage] = useState('');
+
+  useEffect(() => {
+    setTesting(false);
+    setConnectionMessage('');
+    return () => {
+      connectionRequest.current?.abort();
+      connectionRequest.current = null;
+    };
+  }, [aiConfig.provider, aiConfig.apiKey, aiConfig.baseUrl]);
+
+  const handleTestConnection = async () => {
+    if (connectionRequest.current) return;
+    const controller = new AbortController();
+    connectionRequest.current = controller;
+    setTesting(true);
+    setConnectionMessage('正在读取模型列表…');
+    const timer = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      const count = await testDeepSeekConnection(aiConfig, controller.signal);
+      if (connectionRequest.current === controller) {
+        setConnectionMessage(`连接成功，已读取 ${count} 个模型。`);
+      }
+    } catch (err) {
+      if (connectionRequest.current === controller) {
+        let message = '连接失败，请检查网络、接口地址和服务商的跨域设置';
+        if (controller.signal.aborted) message = '连接超时，请检查网络和接口地址';
+        else if (err instanceof Error && !(err instanceof TypeError)) message = err.message;
+        setConnectionMessage(message);
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (connectionRequest.current === controller) {
+        connectionRequest.current = null;
+        setTesting(false);
+      }
+    }
+  };
 
   const handleProviderChange = (provider: AiProviderType) => {
     const preset = DEFAULT_AI_CONFIGS[provider];
@@ -208,6 +248,14 @@ export const AiSettingsPanel: React.FC<AiSettingsPanelProps> = ({
             value={aiConfig.baseUrl}
             onChange={(e) => onChangeAiConfig({ ...aiConfig, baseUrl: e.target.value })}
           />
+          {aiConfig.provider === 'deepseek' && (
+            <>
+              <button type="button" className="acg-btn" disabled={testing} onClick={handleTestConnection}>
+                {testing ? '正在测试…' : '测试 DeepSeek 连接'}
+              </button>
+              <small role="status">{connectionMessage || '填写地址和 API Key 后，可测试连接或直接检索角色。'}</small>
+            </>
+          )}
         </div>
 
         <div className="field-group">
