@@ -100,6 +100,12 @@ function loadSavedAiConfig(): AiProviderConfig {
     const raw = localStorage.getItem(STORAGE_AI_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AiProviderConfig;
+      if (parsed?.provider === 'deepseek' && parsed.model === 'deepseek-chat' &&
+          /^https:\/\/api\.deepseek\.com(?:\/v1)?(?:\/chat\/completions)?\/*$/i.test(
+            parsed.baseUrl?.trim() || DEFAULT_AI_CONFIGS.deepseek.baseUrl
+          )) {
+        return { ...parsed, model: DEFAULT_AI_CONFIGS.deepseek.defaultModel };
+      }
       if (parsed?.provider) return parsed;
     }
   } catch {

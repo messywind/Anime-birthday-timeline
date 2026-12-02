@@ -25,8 +25,8 @@ export const DEFAULT_AI_CONFIGS: Record<
   },
   deepseek: {
     label: 'DeepSeek API',
-    baseUrl: 'https://api.deepseek.com/v1',
-    defaultModel: 'deepseek-chat',
+    baseUrl: 'https://api.deepseek.com',
+    defaultModel: 'deepseek-flash',
     placeholderKey: 'sk-...',
   },
   openrouter: {
@@ -233,6 +233,37 @@ interface AiDateEntry {
   }>;
 }
 
+function deepSeekEndpoint(baseUrl: string, path: 'models' | 'chat/completions'): URL {
+  let url: URL;
+  try {
+    url = new URL(baseUrl.trim() || DEFAULT_AI_CONFIGS.deepseek.baseUrl);
+  } catch {
+    throw new Error('请填写完整的 DeepSeek Base URL，例如 https://api.deepseek.com');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('Base URL 必须使用 https:// 或 http://');
+  }
+  const basePath = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+  url.pathname = `${basePath}/${path}`;
+  return url;
+}
+
+export async function testDeepSeekConnection(config: AiProviderConfig, signal: AbortSignal) {
+  const apiKey = config.apiKey.trim();
+  if (!apiKey) throw new Error('请先填写 DeepSeek API Key');
+  const response = await fetch(deepSeekEndpoint(config.baseUrl, 'models'), {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal,
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(`读取模型列表失败（HTTP ${response.status}）${detail?.error?.message ?? ''}`);
+  }
+  const result = await response.json().catch(() => null);
+  if (!Array.isArray(result?.data)) throw new Error('接口未返回模型列表，请检查 Base URL');
+  return result.data.length;
+}
+
 function extractJsonBlock(raw: string): string {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced?.[1]) return fenced[1].trim();
@@ -283,7 +314,9 @@ async function callAiModel(config: AiProviderConfig, prompt: string): Promise<st
     /\/+$/,
     ''
   );
-  const endpoint = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
+  const endpoint = config.provider === 'deepseek'
+    ? deepSeekEndpoint(base, 'chat/completions')
+    : base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
   const model = config.model.trim() || DEFAULT_AI_CONFIGS[config.provider].defaultModel;
 
   const resp = await fetch(endpoint, {
